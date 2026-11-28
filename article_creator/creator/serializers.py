@@ -119,3 +119,67 @@ class SingleDaySummarySerializer(serializers.ModelSerializer):
     class Meta:
         model = SingleDaySummary
         fields = "__all__"
+
+
+class SummaryOfDayClusteringSerializer(serializers.ModelSerializer):
+    """Clustering metadata without prompts and options.
+
+    The full `Clustering` row (prompts + `clustering_options`) is large and used
+    to be repeated for *every* topic of the day.
+    """
+
+    class Meta:
+        model = Clustering
+        fields = [
+            "pk",
+            "clustering_method",
+            "reducer_method",
+            "reducer_optimizer",
+            "reducer_similarity",
+            "genai_labels_model",
+            "genai_article_model",
+        ]
+
+
+class SummaryOfDayClusterSerializer(serializers.ModelSerializer):
+    """Slim `ClusterSerializer` for the public summary-of-day endpoint.
+
+    Dropped fields (`news_metadata`, `sample`, `sample_indices`, ...) are not used
+    by any consumer, and `sample` carried the full URL list with metadata of the
+    whole cluster sample.
+    """
+
+    clustering = SummaryOfDayClusteringSerializer(many=False, read_only=True)
+
+    class Meta:
+        model = Cluster
+        fields = [
+            "pk",
+            "label",
+            "label_str",
+            "description",
+            "size",
+            "article_text",
+            "stats",
+            "news_urls",
+            "clustering",
+        ]
+
+
+class SimilarClusterTargetSerializer(serializers.ModelSerializer):
+    """Only the target-topic fields that are actually displayed."""
+
+    class Meta:
+        model = Cluster
+        fields = ["pk", "label_str", "article_text", "size", "stats", "news_urls"]
+
+
+class DaySimilarClustersSerializer(serializers.ModelSerializer):
+    """A single `similarity` entry: no `source` (that is the topic we are already
+    serializing) and no `sample`/`news_metadata` inside `target`."""
+
+    target = SimilarClusterTargetSerializer(many=False, read_only=True)
+
+    class Meta:
+        model = SimilarClusters
+        fields = ["pk", "target", "similarity_value", "similarity_metric"]
