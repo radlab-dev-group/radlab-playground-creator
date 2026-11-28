@@ -39,6 +39,8 @@ from creator.serializers import (
     SingleDaySummarySerializer,
     ClusterSerializer,
     SimilarClustersSerializer,
+    SummaryOfDayClusterSerializer,
+    DaySimilarClustersSerializer,
 )
 
 
@@ -1641,6 +1643,19 @@ class NewsControllerSimple:
 
 
 class SummaryOfDayNewsController:
+    """Reads the summary of a day for the public API (radar.apps.radlab.dev).
+
+    Performance note: every topic used to be serialized with `ClusterSerializer`
+    without `select_related` (2 queries per topic: `clustering` and `sample`), and
+    similarities were loaded per topic and per similar day. For a day with ~35
+    topics and ~10 similar days that is well over a thousand queries. The whole
+    day is now read with a fixed number of queries (4):
+      1. SingleDaySummary (+ select_related clustering)
+      2. Cluster          (+ select_related clustering)
+      3. SimilarClusters  (+ select_related target) - a single `source__in`
+      4. SingleDaySummary (+ clustering -> day mapping)
+    """
+
     def __init__(self):
         pass
 
@@ -1648,50 +1663,72 @@ class SummaryOfDayNewsController:
         self, date: datetime.date, with_similarity: bool = False
     ) -> list:
         summaries = []
-        for ssd in SingleDaySummary.objects.filter(day_to_summary=date):
-            clusters = []
-            clustering = ssd.clustering
-            for cluster in Cluster.objects.filter(
-                clustering=clustering.pk, is_outlier=False
-            ):
-                cl_data = ClusterSerializer(cluster, many=False).data
-                if with_similarity:
-                    cl_data["similarity"] = self.__get_similar_clusters(
-                        cluster=cluster, as_data=True
-                    )
-                clusters.append(cl_data)
+        for ssd in SingleDaySummary.objects.filter(day_to_summary=date).select_related(
+            "clustering"
+        ):
+            clusters = list(
+                Cluster.objects.filter(
+                    clustering=ssd.clustering_id, is_outlier=False
+                ).select_related("clustering")
+            )
+
+            similarity_by_cluster = (
+                self.__get_similar_clusters(clusters) if with_similarity else {}
+            )
+
+            cluster_data = []
+            for cluster in clusters:
+                cl_data = SummaryOfDayClusterSerializer(cluster, many=False).data
+                cl_data["similarity"] = similarity_by_cluster.get(cluster.pk, {})
+                cluster_data.append(cl_data)
+
             res = {
                 "info": SingleDaySummarySerializer(ssd, many=False).data,
-                "clusters": clusters,
+                "clusters": cluster_data,
             }
             summaries.append(res)
         return summaries
 
     @staticmethod
-    def __get_similar_clusters(cluster: Cluster, as_data: bool = True) -> dict:
-        days_mapping = {}
-        sc_cache_pk = {}
-        for sc in SimilarClusters.objects.filter(source=cluster):
-            # Get day of target cluster
-            if sc.target.clustering.pk not in sc_cache_pk:
-                for sd in SingleDaySummary.objects.filter(
-                    clustering=sc.target.clustering
-                ):
-                    sc_cache_pk[sc.target.clustering.pk] = sd.day_to_summary
-                    break
+    def __get_similar_clusters(clusters: list) -> Dict[int, Dict[str, list]]:
+        """Similarities of all topics of the day, in two queries.
 
-            t_day = sc_cache_pk.get(sc.target.clustering.pk, None)
+        Returns {source_topic_pk: {"RRRR-MM-DD": [entry, ...]}} - a similar topic
+        lands in the day its clustering belongs to.
+        """
+        source_ids = [cluster.pk for cluster in clusters]
+        if not len(source_ids):
+            return {}
+
+        similar_clusters = list(
+            SimilarClusters.objects.filter(source_id__in=source_ids)
+            .select_related("target")
+            .order_by("source_id", "-similarity_value")
+        )
+        if not len(similar_clusters):
+            return {}
+
+        # One read for all of them: which summarized day a clustering belongs to
+        # (the first one per clustering, as before).
+        clustering_ids = {sc.target.clustering_id for sc in similar_clusters}
+        day_by_clustering: Dict[int, datetime.date] = {}
+        for clustering_id, day in SingleDaySummary.objects.filter(
+            clustering_id__in=clustering_ids
+        ).order_by("pk").values_list("clustering_id", "day_to_summary"):
+            if clustering_id not in day_by_clustering:
+                day_by_clustering[clustering_id] = day
+
+        result: Dict[int, Dict[str, list]] = {}
+        for sc in similar_clusters:
+            t_day = day_by_clustering.get(sc.target.clustering_id)
             if t_day is None:
                 continue
 
-            if as_data:
-                sc = SimilarClustersSerializer(sc, many=False).data
-
-            t_day = t_day.strftime("%Y-%m-%d")
-            if t_day not in days_mapping:
-                days_mapping[t_day] = []
-            days_mapping[t_day].append(sc)
-        return days_mapping
+            days = result.setdefault(sc.source_id, {})
+            days.setdefault(t_day.strftime("%Y-%m-%d"), []).append(
+                DaySimilarClustersSerializer(sc, many=False).data
+            )
+        return result
 
     @staticmethod
     def get_summaries_for_day(date: datetime.date) -> QuerySet[SingleDaySummary]:

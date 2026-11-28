@@ -97,6 +97,10 @@ INSTALLED_APPS += SYSTEM_HANDLER.installed_apps()
 # =============================================================================
 
 MIDDLEWARE = [
+    # Public API responses (summary of a day) are large JSON documents - compressing
+    # them makes them several times cheaper to transfer. Streaming responses (SSE)
+    # are skipped by this middleware.
+    "django.middleware.gzip.GZipMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",

@@ -282,6 +282,12 @@ class SingleDaySummary(models.Model):
 
     is_active = models.BooleanField(null=False, default=True)
 
+    class Meta:
+        # The public summary-of-day API filters by this column only.
+        indexes = [
+            models.Index(fields=["day_to_summary"], name="sds_day_to_summary_idx"),
+        ]
+
 
 # ==================================================================================
 # Information graph definition. Handling clusters as graphs of similar clusters.

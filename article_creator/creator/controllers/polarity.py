@@ -106,6 +106,7 @@ class PolarityController(ModelsConfigController):
         Backwards-compatible wrapper for check_polarity_3c
         """
         return self.check_polarity_3c(news_list=news_list)
+
     #
     # def check_polarity_3c_local(
     #     self, news_list: List[GeneratedNews]

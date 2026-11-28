@@ -105,9 +105,7 @@ class Cluster:
         self.generated_label = ""
 
         try:
-            ep_response = llm_router.generate_label(
-                texts=self.random_proper_texts
-            )
+            ep_response = llm_router.generate_label(texts=self.random_proper_texts)
         except Exception as e:
             get_logger().error(
                 f"generate_label failed for cluster {self.label}: {e}"
@@ -127,8 +125,7 @@ class Cluster:
 
         try:
             ep_response = llm_router.generate_article_from_texts(
-                texts=self.random_proper_texts,
-                max_new_tokens=4096
+                texts=self.random_proper_texts, max_new_tokens=4096
             )
         except Exception as e:
             get_logger().error(
@@ -392,7 +389,9 @@ class ClusteringHandler:
         if not self.prepared_clusters or not len(self.clusters_objects):
             return
 
-        assert self._models_config is not None, "LLM router models config is not loaded"
+        assert (
+            self._models_config is not None
+        ), "LLM router models config is not loaded"
 
         with self.__llm_router_client() as llm_router:
             with tqdm(
@@ -406,7 +405,9 @@ class ClusteringHandler:
         if not self.prepared_clusters or not len(self.clusters_objects):
             return
 
-        assert self._models_config is not None, "LLM router models config is not loaded"
+        assert (
+            self._models_config is not None
+        ), "LLM router models config is not loaded"
 
         with self.__llm_router_client() as llm_router:
             with tqdm(
@@ -444,6 +445,7 @@ class ClusteringHandler:
         for cluster in self.clusters_objects.values():
             stats = cluster.prepare_stats()
             print(json.dumps(stats, indent=2, ensure_ascii=False))
+
 
 class ClusteringSimilarityController:
     MIN_MOST_SIM_CLUSTERS_COUNT = 4

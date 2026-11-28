@@ -5,6 +5,7 @@ from unittest.mock import MagicMock
 
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "main.settings")
 
+
 # Local dev dependencies (clusterer / llm_router_lib) may not be installed in
 # the test environment. If they are missing, make them importable from the
 # sibling development checkouts (../clusterer, ../llm-router).

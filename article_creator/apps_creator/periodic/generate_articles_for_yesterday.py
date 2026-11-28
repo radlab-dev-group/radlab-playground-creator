@@ -91,9 +91,7 @@ def generate_articles_for_day(
         )
 
         # Run clustering, prepare labels, and articles
-        cl_handler.run(
-            generate_labels=True, generate_articles=True
-        )
+        cl_handler.run(generate_labels=True, generate_articles=True)
 
         sds, clusters = cl_handler.to_db_objects(
             store_to_db=True, day_to_summary=begin_date
